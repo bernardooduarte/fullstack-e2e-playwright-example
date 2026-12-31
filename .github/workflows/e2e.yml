@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # versão suportada pelo Playwright do projeto
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
