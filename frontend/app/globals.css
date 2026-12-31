@@ -1,0 +1,8 @@
+body { margin: 0; font-family: system-ui, sans-serif; color: #1f2937; }
+main { max-width: 40rem; margin: 3rem auto; padding: 0 1rem; }
+form { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+input { flex: 1 1 12rem; padding: 0.6rem; border: 1px solid #6b7280; border-radius: 4px; font: inherit; }
+button { padding: 0.6rem 1rem; border: 0; border-radius: 4px; background: #1d4ed8; color: #fff; font: inherit; }
+[role='alert'] { flex-basis: 100%; margin: 0; color: #b91c1c; }
+ul { padding: 0; list-style: none; }
+li { padding: 0.6rem 0; border-bottom: 1px solid #e5e7eb; }

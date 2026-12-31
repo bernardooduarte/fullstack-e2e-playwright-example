@@ -1,103 +1,66 @@
 import express from 'express';
-import { Pool } from 'pg';
-import cors from 'cors';
+import { DatabaseError, Pool } from 'pg';
 
-const app = express();
 const port = 3001;
+const connectionString = process.env.DATABASE_URL;
 
-app.use(cors());
+if (!connectionString) {
+    throw new Error('Defina DATABASE_URL');
+}
+
+const pool = new Pool({ connectionString });
+const app = express();
 app.use(express.json());
 
-const pool = new Pool({
-    connectionString:
-        process.env.DATABASE_URL ||
-        'postgres://test:test@db:5432/testdb',
+app.get('/health', async (_req, res) => {
+    await pool.query('SELECT 1');
+    res.json({ status: 'ok' });
 });
 
-async function startServer() {
-    try {
-        await pool.query('SELECT 1');
-        console.log('✅ Banco conectado');
-
-        app.listen(port, () => {
-            console.log(`🚀 Backend rodando na porta ${port}`);
-        });
-
-    } catch (err) {
-        console.error('❌ Falha ao conectar no banco', err);
-        process.exit(1);
-    }
-}
-
-if (process.env.NODE_ENV === 'test') {
-    console.log("🧪 Rota de teste habilitada!");
-
-    app.post('/api/testing/reset', async (req, res) => {
-        try {
-            await pool.query('TRUNCATE TABLE users RESTART IDENTITY CASCADE');
-            await pool.query(
-                'INSERT INTO users (name, email) VALUES ($1, $2)',
-                ['Tester', 'test@example.com']
-            );
-            res.status(200).send({ message: 'Database reset successfully' });
-        } catch (err) {
-            console.error(err);
-            res.status(500).send({ error: 'Failed to reset database' });
-        }
-    });
-}
-
-app.get('/api/users', async (req, res) => {
-    try {
-        const result = await pool.query('SELECT * FROM users');
-        res.json(result.rows);
-    } catch (err) {
-        console.error(err);
-        res.status(500).send({ error: 'Erro ao buscar usuários' });
-    }
-});
-
-app.post('/reset', async (req, res) => {
-  try {
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS users (
-        id SERIAL PRIMARY KEY,
-        name TEXT NOT NULL,
-        email TEXT NOT NULL UNIQUE
-      );
-    `);
-
-    await pool.query('TRUNCATE TABLE users RESTART IDENTITY CASCADE');
-
-    await pool.query(`
-      INSERT INTO users (name, email)
-      VALUES ('Tester', 'tester@email.com')
-    `);
-
-    res.status(204).end();
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Failed to reset database' });
-  }
+app.get('/api/users', async (_req, res) => {
+    const result = await pool.query('SELECT id, name, email FROM users ORDER BY id');
+    res.json(result.rows);
 });
 
 app.post('/api/users', async (req, res) => {
-    const { name, email } = req.body;
+    const { name, email } = req.body ?? {};
 
-    if (!name || !email) {
-        return res.status(400).json({ error: 'Name and email required' });
+    if (typeof name !== 'string' || typeof email !== 'string' || !name.trim() || !email.trim()) {
+        res.status(400).json({ error: 'Informe nome e email' });
+        return;
     }
 
     try {
         const result = await pool.query(
-            'INSERT INTO users (name, email) VALUES ($1, $2) RETURNING *',
-            [name, email]
+            'INSERT INTO users (name, email) VALUES ($1, $2) RETURNING id, name, email',
+            [name.trim(), email.trim().toLowerCase()]
         );
         res.status(201).json(result.rows[0]);
     } catch (err) {
-        console.error(err);
-        res.status(500).json({ error: 'Erro ao criar usuário' });
+        const uniqueViolation = '23505';
+        if (err instanceof DatabaseError && err.code === uniqueViolation) {
+            res.status(409).json({ error: 'Este email já está cadastrado' });
+            return;
+        }
+        throw err;
     }
 });
 
-startServer();
+// Apaga todos os usuários: só existe quando a aplicação sobe para os testes.
+if (process.env.NODE_ENV === 'test') {
+    app.post('/api/testing/reset', async (_req, res) => {
+        await pool.query('TRUNCATE TABLE users RESTART IDENTITY CASCADE');
+        await pool.query('INSERT INTO users (name, email) VALUES ($1, $2)', [
+            'Tester',
+            'test@example.com',
+        ]);
+        res.status(204).end();
+    });
+}
+
+app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    console.error(err);
+    res.status(500).json({ error: 'Erro interno' });
+});
+
+app.listen(port, () => console.log(`Backend na porta ${port}`));

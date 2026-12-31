@@ -1,191 +1,55 @@
-# 🎭 Fullstack E2E Testing with Playwright & Docker
+# Testes E2E Full Stack com Playwright e Docker
 
-Este repositório demonstra uma abordagem **profissional e determinística** para testes End-to-End (E2E) em uma aplicação Full Stack.
-
-O projeto mostra como garantir:
-
-- ✅ isolamento entre testes
-- ✅ previsibilidade do banco de dados
-- ✅ paridade entre ambiente local e CI
-- ✅ confiabilidade em pipelines automatizados
-
----
-
-## 🚀 Stack Tecnológica
-
-- **Frontend:** Next.js (App Router)
-- **Backend:** Node.js + Express
-- **Banco de Dados:** PostgreSQL
-- **Testes E2E:** Playwright
-- **Infraestrutura:** Docker & Docker Compose
-- **Execução TS no Node:** tsx
-
----
-
-## 🧠 Objetivo do Projeto
-
-Demonstrar boas práticas utilizadas em empresas para:
-
-- validar fluxos reais do usuário
-- evitar flaky tests
-- garantir consistência de dados
-- preparar aplicações para CI/CD
-
----
-
-## 🛠️ Diferenciais Técnicos
-
-### 🔹 1. Database Reset & Seed Automatizado
-
-Para evitar interferência entre testes:
-
-- O Playwright executa `POST /api/testing/reset` antes de cada teste.
-- O backend executa:
-  - `TRUNCATE` nas tabelas
-  - inserção de dados seed
-
-- Cada teste começa com um estado previsível.
-
-- ✅ elimina dependência entre testes
-- ✅ garante determinismo
-- ✅ evita falsos positivos/negativos
-
----
-
-### 🔹 2. Ambiente Orquestrado com Docker
-
-Toda a infraestrutura roda via Docker:
-
-- backend
-- frontend
-- banco de dados
-
-Isso garante:
-
-- ✅ ambiente idêntico ao CI
-- ✅ zero configuração manual
-- ✅ onboarding rápido
-
----
-
-### 🔹 3. Execução TypeScript Nativa no Node
-
-Uso do **tsx** para:
-
-- executar `.ts` diretamente
-- evitar build desnecessário
-- resolver conflitos ESM
-- acelerar inicialização dos containers
-
----
-
-## 📂 Estrutura do Projeto
+Exemplo de testes de ponta a ponta em uma aplicação pequena: cadastro de usuários com Next.js, Express e PostgreSQL. O foco são os testes, não a aplicação.
 
 ```text
-.
-├── backend/          # API Express + rotas de teste
-├── frontend/         # App Next.js
-├── e2e/              # Testes Playwright
-├── sql/              # Scripts init do banco
-└── docker-compose.e2e.yml
+Playwright → Next.js (:3000) → Express (:3001) → PostgreSQL
 ```
 
----
+## Como rodar
 
-## 🏃 Executando Localmente
-
-### ✅ Pré-requisitos
-
-- Docker Desktop em execução
-- Node.js 20+
-
----
-
-### ▶️ 1. Subir a infraestrutura
-
-Na raiz do projeto:
+Requisitos: Docker e Node.js 22.
 
 ```bash
-docker compose -f docker-compose.e2e.yml up --build
-```
+docker compose -f docker-compose.e2e.yml up -d --build --wait
 
-Aguarde:
-
-```
-🚀 Backend rodando na porta 3001
-```
-
----
-
-### ▶️ 2. Executar os testes E2E
-
-Abra outro terminal:
-
-```bash
 cd e2e
-npm install
-npx playwright test --ui
+npm ci
+npx playwright install chromium
+npm test                       # ou: npx playwright test --ui
+
+cd ..
+docker compose -f docker-compose.e2e.yml down
 ```
 
-Interface interativa:
+## O que é testado
 
+- Listagem do usuário inicial
+- Cadastro que continua lá depois de recarregar a página
+- Email repetido, inclusive com maiúsculas diferentes
+- Email inválido bloqueado no formulário
+- Nome com HTML exibido como texto
+- Banco limpo a cada teste
+- Validação dos dados na API
+- Violações de acessibilidade detectáveis pelo axe
+
+## Decisões
+
+- **Banco limpo antes de cada teste.** O Playwright chama `POST /api/testing/reset`, que apaga os usuários e insere um. Os testes dividem o banco, então rodam um de cada vez.
+- **A rota de reset só existe com `NODE_ENV=test`.** O script `scripts/check-reset-disabled.sh` sobe o backend em modo de produção e confere que ela responde 404.
+- **O navegador não acessa o backend.** O Next.js chama a API pelo servidor, então não há CORS a liberar.
+- **Sem repetição automática.** Um teste que só passa na segunda tentativa esconde um problema.
+
+## Sobre a pasta `frontend`
+
+O código original nunca chegou a este repositório: o Git guardava só um ponteiro para outro repositório, sem endereço. O frontend atual foi reescrito em 2026 a partir do que os testes e este README descreviam.
+
+## Estrutura
+
+```text
+backend/    API Express
+frontend/   Next.js (App Router)
+e2e/        testes Playwright
+sql/        criação da tabela
+scripts/    verificação da rota de reset
 ```
-http://localhost:9323
-```
-
----
-
-## 🧪 Fluxos Testados
-
-### ✅ Listagem inicial (Seed)
-
-Valida se o usuário padrão inserido pelo reset aparece na UI.
-
----
-
-### ✅ Cadastro e Persistência
-
-Simula o fluxo real do usuário:
-
-1. Preenche formulário
-2. Clica em **Adicionar**
-3. Valida persistência no banco
-4. Confirma renderização na interface
-
----
-
-## 🔬 Práticas de Qualidade Aplicadas
-
-✔ Reset determinístico do banco
-✔ Isolamento entre testes
-✔ Ambiente reproduzível via Docker
-✔ Testes baseados em comportamento real
-✔ Paridade entre ambiente local e CI
-
----
-
-## 📈 Possíveis Evoluções
-
-- CI/CD com GitHub Actions
-- Publicação de relatório Playwright
-- Page Object Model
-- Test data builders
-- Testes visuais (visual regression)
-- Observabilidade de testes
-
----
-
-## 🎯 Quando usar este modelo?
-
-Este setup reflete cenários reais de:
-
-- aplicações fullstack modernas
-- times que adotam CI/CD
-- pipelines com testes confiáveis
-- engenharia de qualidade moderna
-
----
-
-## 👨‍💻 Autor
-
-Desenvolvido com foco em **Qualidade de Software**, **Full Stack Engineering** e **Boas práticas de automação de testes**.

@@ -1,17 +1,21 @@
+# Ambiente descartável de teste. As portas só ficam acessíveis nesta máquina.
 services:
   postgres:
-    image: postgres:15
+    image: postgres:16-alpine
     environment:
       POSTGRES_DB: testdb
       POSTGRES_USER: testuser
-      POSTGRES_PASSWORD: testpass
+      # Senha só do banco descartável, que não publica porta e vive em memória.
+      POSTGRES_PASSWORD: ${E2E_DB_PASSWORD:-e2e-only}
     volumes:
-      - ./sql:/docker-entrypoint-initdb.d
+      - ./sql:/docker-entrypoint-initdb.d:ro
+    tmpfs:
+      - /var/lib/postgresql/data
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U testuser -d testdb" ]
-      interval: 5s
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U testuser -d testdb"]
+      interval: 2s
       timeout: 5s
-      retries: 5
+      retries: 20
 
   backend:
     build:
@@ -20,22 +24,29 @@ services:
     ports:
       - "127.0.0.1:3001:3001"
     environment:
-      DATABASE_URL: postgresql://testuser:testpass@postgres:5432/testdb
+      DATABASE_URL: postgresql://testuser:${E2E_DB_PASSWORD:-e2e-only}@postgres:5432/testdb
+      # Habilita POST /api/testing/reset, que apaga os dados.
       NODE_ENV: test
     depends_on:
       postgres:
         condition: service_healthy
     healthcheck:
-      test: [ "CMD", "wget", "-qO-", "http://localhost:3001/api/users" ]
-      interval: 5s
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/health"]
+      interval: 2s
       timeout: 5s
-      retries: 10
+      retries: 20
 
   frontend:
     build: ./frontend
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
-      NEXT_PUBLIC_API_URL: http://backend:3001
+      API_URL: http://backend:3001
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000"]
+      interval: 2s
+      timeout: 5s
+      retries: 20

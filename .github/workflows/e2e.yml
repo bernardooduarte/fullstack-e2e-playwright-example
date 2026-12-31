@@ -4,60 +4,40 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
-  test:
-    timeout-minutes: 15
+  e2e:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-
-      - name: Start containers
-        run: docker compose -f docker-compose.e2e.yml up -d --build
-
-      - name: Wait for services
-        run: |
-          echo "Aguardando backend..."
-          timeout 90s bash -c 'until curl -s http://127.0.0.1:3001/api/users; do sleep 2; done'
-          echo "Backend pronto!"
-
-          echo "Aguardando frontend..."
-          timeout 90s bash -c 'until curl -s http://127.0.0.1:3000; do sleep 2; done'
-          echo "Frontend pronto!"
-
-      - name: Reset database (SEED)
-        run: curl -X POST http://127.0.0.1:3001/api/testing/reset
-
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: "npm"
+          node-version: 22
+          cache: npm
           cache-dependency-path: e2e/package-lock.json
-
-      - name: Install dependencies
-        working-directory: ./e2e
-        run: npm ci
-
-      - name: Install Playwright browsers
-        working-directory: ./e2e
-        run: npx playwright install chromium --with-deps
-
-      - name: Run Playwright tests
-        working-directory: ./e2e
-        env:
-          BASE_URL: http://127.0.0.1:3000
-          API_URL: http://127.0.0.1:3001
-        run: npx playwright test
-
+      - run: docker compose -f docker-compose.e2e.yml up -d --build --wait
+      - run: npm ci
+        working-directory: e2e
+      - run: npx playwright install --with-deps chromium
+        working-directory: e2e
+      - run: npm test
+        working-directory: e2e
+      - if: failure()
+        run: docker compose -f docker-compose.e2e.yml logs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: playwright-report
           path: e2e/playwright-report/
-          retention-days: 30
+          retention-days: 14
 
-      - name: Stop containers
-        if: always()
-        run: docker compose -f docker-compose.e2e.yml down
+  # A rota que apaga o banco não pode existir fora do modo de teste.
+  reset-disabled:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/check-reset-disabled.sh
